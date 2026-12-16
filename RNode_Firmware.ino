@@ -1804,11 +1804,16 @@ void sleep_now() {
   #endif
 }
 
+#include "CustomMenu.h"
+
 void button_event(uint8_t event, unsigned long duration) {
   #if MCU_VARIANT == MCU_ESP32 || MCU_VARIANT == MCU_NRF52
     if (display_blanked) {
       display_unblank();
     } else {
+      #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
+        if (custom_menu_handle_button(duration)) { return; }
+      #endif
       if (duration > 10000) {
         #if HAS_CONSOLE
           #if HAS_BLUETOOTH || HAS_BLE
