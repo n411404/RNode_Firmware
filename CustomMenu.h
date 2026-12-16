@@ -11,9 +11,12 @@
 
   bool custom_menu_active = false;
   uint8_t custom_menu_index = 0;
+  uint8_t custom_menu_prev_rot = 3;
   unsigned long custom_menu_last_activity = 0;
 
   void custom_menu_open() {
+    custom_menu_prev_rot = display.getRotation();
+    display.setRotation(0); // Landscape (128x64) for full menu width
     custom_menu_active = true;
     custom_menu_index = 0;
     custom_menu_last_activity = millis();
@@ -22,6 +25,7 @@
 
   void custom_menu_close() {
     custom_menu_active = false;
+    display.setRotation(custom_menu_prev_rot);
     last_disp_update = 0;
   }
 
