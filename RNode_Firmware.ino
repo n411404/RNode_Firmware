@@ -1809,8 +1809,9 @@ void sleep_now() {
 void button_event(uint8_t event, unsigned long duration) {
   #if MCU_VARIANT == MCU_ESP32 || MCU_VARIANT == MCU_NRF52
     if (display_blanked) {
-      display_unblank();
+      display_unblank(true);
     } else {
+      display_unblank(true);
       #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
         if (custom_menu_handle_button(duration)) { return; }
       #endif

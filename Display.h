@@ -1137,8 +1137,10 @@ void update_display(bool blank = false) {
   display_updating = false;
 }
 
-void display_unblank() {
-  last_unblank_event = millis();
+void display_unblank(bool manual = false) {
+  if (manual) {
+    last_unblank_event = millis();
+  }
 }
 
 void ext_fb_enable() {

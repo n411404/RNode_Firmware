@@ -20,7 +20,7 @@
     custom_menu_active = true;
     custom_menu_index = 0;
     custom_menu_last_activity = millis();
-    display_unblank();
+    display_unblank(true);
   }
 
   void custom_menu_close() {
@@ -154,7 +154,7 @@
 
     // Menu is currently open
     custom_menu_last_activity = millis();
-    display_unblank();
+    display_unblank(true);
 
     if (duration > 700 && duration <= 5000) {
       custom_menu_execute();
