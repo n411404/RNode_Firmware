@@ -7,46 +7,74 @@
 #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
 
   #define CUSTOM_MENU_TIMEOUT_MS 15000
-  #define CUSTOM_MENU_ITEMS      5
-  #define SLEEP_SUBMENU_ITEMS    6
+
+  enum CustomMenuPage : uint8_t {
+    MENU_PAGE_MAIN = 0,
+    MENU_PAGE_BT   = 1,
+    MENU_PAGE_WIFI = 2,
+    MENU_PAGE_DISP = 3
+  };
 
   bool custom_menu_active = false;
-  bool custom_menu_sleep_sub = false;
+  CustomMenuPage custom_menu_page = MENU_PAGE_MAIN;
   uint8_t custom_menu_index = 0;
-  uint8_t custom_menu_sleep_index = 0;
   unsigned long custom_menu_last_activity = 0;
 
-  const uint8_t sleep_submenu_values[5] = { 10, 30, 60, 120, 0 };
+  const uint8_t disp_submenu_values[5] = { 10, 30, 60, 120, 0 };
+
+  uint8_t custom_menu_item_count() {
+    switch (custom_menu_page) {
+      case MENU_PAGE_MAIN: return 4;
+      case MENU_PAGE_BT:   return 4;
+      case MENU_PAGE_WIFI: return 4;
+      case MENU_PAGE_DISP: return 6;
+      default:             return 4;
+    }
+  }
 
   void custom_menu_open() {
     custom_menu_active = true;
-    custom_menu_sleep_sub = false;
+    custom_menu_page = MENU_PAGE_MAIN;
     custom_menu_index = 0;
     custom_menu_last_activity = millis();
     display_unblank(true);
   }
 
-  void custom_menu_open_sleep_sub() {
-    custom_menu_sleep_sub = true;
-    custom_menu_sleep_index = 0;
-    if (!display_blanking_enabled) {
-      custom_menu_sleep_index = 4; // AUS
-    } else {
-      uint32_t cur = display_blanking_timeout / 1000;
-      for (uint8_t i = 0; i < 4; i++) {
-        if (cur == sleep_submenu_values[i]) {
-          custom_menu_sleep_index = i;
-          break;
+  void custom_menu_close() {
+    custom_menu_active = false;
+    custom_menu_page = MENU_PAGE_MAIN;
+    custom_menu_index = 0;
+    last_disp_update = 0;
+  }
+
+  void custom_menu_open_page(CustomMenuPage page) {
+    custom_menu_page = page;
+    custom_menu_index = 0;
+    if (page == MENU_PAGE_DISP) {
+      if (!display_blanking_enabled) {
+        custom_menu_index = 4; // AlwaysOn
+      } else {
+        uint32_t cur = display_blanking_timeout / 1000;
+        for (uint8_t i = 0; i < 4; i++) {
+          if (cur == disp_submenu_values[i]) {
+            custom_menu_index = i;
+            break;
+          }
         }
       }
     }
     custom_menu_last_activity = millis();
   }
 
-  void custom_menu_close() {
-    custom_menu_active = false;
-    custom_menu_sleep_sub = false;
-    last_disp_update = 0;
+  void custom_menu_draw_header(const char* title) {
+    display.fillRect(0, 0, 64, 14, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+    int len = strlen(title);
+    int x = (64 - len * 6) / 2;
+    if (x < 2) x = 2;
+    display.setCursor(x, 3);
+    display.print(title);
+    display.setTextColor(SSD1306_WHITE);
   }
 
   void custom_menu_render() {
@@ -61,62 +89,8 @@
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
 
-    if (custom_menu_sleep_sub) {
-      // Submenu header (Portrait: 64x128)
-      display.fillRect(0, 0, 64, 14, SSD1306_WHITE);
-      display.setTextColor(SSD1306_BLACK);
-      display.setCursor(16, 3);
-      display.print("SLEEP");
-      display.setTextColor(SSD1306_WHITE);
-
-      const char* sub_labels[SLEEP_SUBMENU_ITEMS] = {
-        "10s",
-        "30s",
-        "60s",
-        "120s",
-        "AUS",
-        "Back"
-      };
-
-      for (uint8_t i = 0; i < SLEEP_SUBMENU_ITEMS; i++) {
-        int y = 18 + i * 15;
-        if (i == custom_menu_sleep_index) {
-          display.fillRect(0, y - 2, 64, 12, SSD1306_WHITE);
-          display.setTextColor(SSD1306_BLACK);
-        } else {
-          display.setTextColor(SSD1306_WHITE);
-        }
-        display.setCursor(2, y);
-        display.print(i == custom_menu_sleep_index ? ">" : " ");
-        display.print(sub_labels[i]);
-
-        // Mark currently active setting with '*'
-        bool is_active = false;
-        if (i < 4 && display_blanking_enabled && (display_blanking_timeout / 1000) == sleep_submenu_values[i]) {
-          is_active = true;
-        } else if (i == 4 && !display_blanking_enabled) {
-          is_active = true;
-        }
-        if (is_active) {
-          display.setCursor(54, y);
-          display.print("*");
-        }
-      }
-    } else {
-      // Main menu header (Portrait: 64x128)
-      display.fillRect(0, 0, 64, 14, SSD1306_WHITE);
-      display.setTextColor(SSD1306_BLACK);
-      display.setCursor(20, 3);
-      display.print("MENU");
-      display.setTextColor(SSD1306_WHITE);
-
-      char slp_str[12];
-      if (!display_blanking_enabled) {
-        snprintf(slp_str, sizeof(slp_str), "Slp:AUS");
-      } else {
-        uint32_t secs = display_blanking_timeout / 1000;
-        snprintf(slp_str, sizeof(slp_str), "Slp:%lus", (unsigned long)secs);
-      }
+    if (custom_menu_page == MENU_PAGE_MAIN) {
+      custom_menu_draw_header("MENU");
 
       const char* bt_str = "BT:OFF";
       #if HAS_BLUETOOTH || HAS_BLE
@@ -130,16 +104,17 @@
         else if (wifi_mode == WR_WIFI_STA) wifi_str = "WiFi:STA";
       #endif
 
-      const char* labels[CUSTOM_MENU_ITEMS] = {
-        slp_str,
-        bt_str,
-        "BT Pair",
-        wifi_str,
-        "Exit"
-      };
+      char disp_str[12];
+      if (!display_blanking_enabled) {
+        snprintf(disp_str, sizeof(disp_str), "Disp:ON");
+      } else {
+        uint32_t secs = display_blanking_timeout / 1000;
+        snprintf(disp_str, sizeof(disp_str), "Disp:%lus", (unsigned long)secs);
+      }
 
-      for (uint8_t i = 0; i < CUSTOM_MENU_ITEMS; i++) {
-        int y = 20 + i * 18;
+      const char* labels[4] = { bt_str, wifi_str, disp_str, "Exit" };
+      for (uint8_t i = 0; i < 4; i++) {
+        int y = 22 + i * 20;
         if (i == custom_menu_index) {
           display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
           display.setTextColor(SSD1306_BLACK);
@@ -150,50 +125,119 @@
         display.print(i == custom_menu_index ? ">" : " ");
         display.print(labels[i]);
       }
+
+    } else if (custom_menu_page == MENU_PAGE_BT) {
+      custom_menu_draw_header("BLUETOOTH");
+
+      bool bt_on = false;
+      #if HAS_BLUETOOTH || HAS_BLE
+        bt_on = (bt_state != BT_STATE_OFF);
+      #endif
+
+      const char* labels[4] = { "Enable", "Disable", "Pairing", "Back" };
+      for (uint8_t i = 0; i < 4; i++) {
+        int y = 22 + i * 20;
+        if (i == custom_menu_index) {
+          display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
+          display.setTextColor(SSD1306_BLACK);
+        } else {
+          display.setTextColor(SSD1306_WHITE);
+        }
+        display.setCursor(2, y);
+        display.print(i == custom_menu_index ? ">" : " ");
+        display.print(labels[i]);
+        if ((i == 0 && bt_on) || (i == 1 && !bt_on)) {
+          display.setCursor(56, y);
+          display.print("*");
+        }
+      }
+
+    } else if (custom_menu_page == MENU_PAGE_WIFI) {
+      custom_menu_draw_header("WIFI");
+
+      const char* labels[4] = { "Off", "AP Mode", "STA Mode", "Back" };
+      for (uint8_t i = 0; i < 4; i++) {
+        int y = 22 + i * 20;
+        if (i == custom_menu_index) {
+          display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
+          display.setTextColor(SSD1306_BLACK);
+        } else {
+          display.setTextColor(SSD1306_WHITE);
+        }
+        display.setCursor(2, y);
+        display.print(i == custom_menu_index ? ">" : " ");
+        display.print(labels[i]);
+        #if HAS_WIFI
+          bool active = (i == 0 && wifi_mode == WR_WIFI_OFF) ||
+                        (i == 1 && wifi_mode == WR_WIFI_AP)  ||
+                        (i == 2 && wifi_mode == WR_WIFI_STA);
+          if (active) {
+            display.setCursor(56, y);
+            display.print("*");
+          }
+        #endif
+      }
+
+    } else if (custom_menu_page == MENU_PAGE_DISP) {
+      custom_menu_draw_header("DISPLAY");
+
+      const char* labels[6] = { "10s", "30s", "60s", "120s", "AlwaysOn", "Back" };
+      for (uint8_t i = 0; i < 6; i++) {
+        int y = 18 + i * 15;
+        if (i == custom_menu_index) {
+          display.fillRect(0, y - 2, 64, 12, SSD1306_WHITE);
+          display.setTextColor(SSD1306_BLACK);
+        } else {
+          display.setTextColor(SSD1306_WHITE);
+        }
+        display.setCursor(2, y);
+        display.print(i == custom_menu_index ? ">" : " ");
+        display.print(labels[i]);
+        bool active = (i < 4 && display_blanking_enabled && (display_blanking_timeout / 1000) == disp_submenu_values[i]) ||
+                      (i == 4 && !display_blanking_enabled);
+        if (active) {
+          display.setCursor(56, y);
+          display.print("*");
+        }
+      }
     }
 
     // Footer hint
     display.setTextColor(SSD1306_WHITE);
     display.drawFastHLine(0, 112, 64, SSD1306_WHITE);
     display.setCursor(2, 117);
-    display.print("K:v  L:OK");
+    display.print("S:v  L:OK");
 
     display.display();
   }
 
   void custom_menu_execute() {
     custom_menu_last_activity = millis();
-    if (custom_menu_sleep_sub) {
-      if (custom_menu_sleep_index < 5) {
-        db_conf_save(sleep_submenu_values[custom_menu_sleep_index]);
-        display_unblank(true);
+
+    if (custom_menu_page == MENU_PAGE_MAIN) {
+      switch (custom_menu_index) {
+        case 0: custom_menu_open_page(MENU_PAGE_BT);   break;
+        case 1: custom_menu_open_page(MENU_PAGE_WIFI); break;
+        case 2: custom_menu_open_page(MENU_PAGE_DISP); break;
+        default: custom_menu_close(); break;
       }
-      custom_menu_sleep_sub = false;
-      return;
-    }
 
-    switch (custom_menu_index) {
-      case 0: // Open Display Sleep submenu
-        custom_menu_open_sleep_sub();
-        break;
-
-      case 1: // Toggle Bluetooth
-        #if HAS_BLUETOOTH || HAS_BLE
-          if (bt_state != BT_STATE_CONNECTED) {
-            if (bt_state == BT_STATE_OFF) {
-              bt_start();
-              bt_conf_save(true);
-            } else {
-              bt_stop();
-              bt_conf_save(false);
-            }
+    } else if (custom_menu_page == MENU_PAGE_BT) {
+      #if HAS_BLUETOOTH || HAS_BLE
+        if (custom_menu_index == 0) { // Enable
+          if (bt_state == BT_STATE_OFF) {
+            bt_start();
+            bt_conf_save(true);
           }
-        #endif
-        break;
-
-      case 2: // BT Pairing
-        custom_menu_close();
-        #if HAS_BLUETOOTH || HAS_BLE
+          custom_menu_open_page(MENU_PAGE_MAIN);
+        } else if (custom_menu_index == 1) { // Disable
+          if (bt_state != BT_STATE_OFF && bt_state != BT_STATE_CONNECTED) {
+            bt_stop();
+            bt_conf_save(false);
+          }
+          custom_menu_open_page(MENU_PAGE_MAIN);
+        } else if (custom_menu_index == 2) { // Pairing
+          custom_menu_close();
           if (bt_state != BT_STATE_CONNECTED) {
             if (bt_state == BT_STATE_OFF) {
               bt_start();
@@ -201,27 +245,32 @@
             }
             bt_enable_pairing();
           }
-        #endif
-        break;
+        } else {
+          custom_menu_open_page(MENU_PAGE_MAIN);
+        }
+      #else
+        custom_menu_open_page(MENU_PAGE_MAIN);
+      #endif
 
-      case 3: // Cycle WiFi: OFF -> AP -> STA -> OFF
-        #if HAS_WIFI
-          {
-            uint8_t next_mode = WR_WIFI_OFF;
-            if (wifi_mode == WR_WIFI_OFF)      next_mode = WR_WIFI_AP;
-            else if (wifi_mode == WR_WIFI_AP)  next_mode = WR_WIFI_STA;
-            else                               next_mode = WR_WIFI_OFF;
-            wr_conf_save(next_mode);
-            wifi_mode = next_mode;
-            wifi_remote_init();
-          }
-        #endif
-        break;
+    } else if (custom_menu_page == MENU_PAGE_WIFI) {
+      #if HAS_WIFI
+        if (custom_menu_index < 3) {
+          uint8_t next_mode = WR_WIFI_OFF;
+          if (custom_menu_index == 1)      next_mode = WR_WIFI_AP;
+          else if (custom_menu_index == 2) next_mode = WR_WIFI_STA;
+          wr_conf_save(next_mode);
+          wifi_mode = next_mode;
+          wifi_remote_init();
+        }
+      #endif
+      custom_menu_open_page(MENU_PAGE_MAIN);
 
-      case 4: // Exit
-      default:
-        custom_menu_close();
-        break;
+    } else if (custom_menu_page == MENU_PAGE_DISP) {
+      if (custom_menu_index < 5) {
+        db_conf_save(disp_submenu_values[custom_menu_index]);
+        display_unblank(true);
+      }
+      custom_menu_open_page(MENU_PAGE_MAIN);
     }
   }
 
@@ -242,11 +291,7 @@
     if (duration > 700 && duration <= 5000) {
       custom_menu_execute();
     } else if (duration <= 700) {
-      if (custom_menu_sleep_sub) {
-        custom_menu_sleep_index = (custom_menu_sleep_index + 1) % SLEEP_SUBMENU_ITEMS;
-      } else {
-        custom_menu_index = (custom_menu_index + 1) % CUSTOM_MENU_ITEMS;
-      }
+      custom_menu_index = (custom_menu_index + 1) % custom_menu_item_count();
     } else {
       custom_menu_close();
     }
