@@ -9,10 +9,12 @@
   #define CUSTOM_MENU_TIMEOUT_MS 15000
 
   enum CustomMenuPage : uint8_t {
-    MENU_PAGE_MAIN = 0,
-    MENU_PAGE_BT   = 1,
-    MENU_PAGE_WIFI = 2,
-    MENU_PAGE_DISP = 3
+    MENU_PAGE_MAIN      = 0,
+    MENU_PAGE_BT        = 1,
+    MENU_PAGE_WIFI      = 2,
+    MENU_PAGE_DISP      = 3,
+    MENU_PAGE_BT_INFO   = 4,
+    MENU_PAGE_WIFI_INFO = 5
   };
 
   bool custom_menu_active = false;
@@ -25,10 +27,10 @@
   uint8_t custom_menu_item_count() {
     switch (custom_menu_page) {
       case MENU_PAGE_MAIN: return 4;
-      case MENU_PAGE_BT:   return 4;
-      case MENU_PAGE_WIFI: return 4;
+      case MENU_PAGE_BT:   return 5;
+      case MENU_PAGE_WIFI: return 5;
       case MENU_PAGE_DISP: return 6;
-      default:             return 4;
+      default:             return 1;
     }
   }
 
@@ -134,9 +136,9 @@
         bt_on = (bt_state != BT_STATE_OFF);
       #endif
 
-      const char* labels[4] = { "Enable", "Disable", "Pairing", "Back" };
-      for (uint8_t i = 0; i < 4; i++) {
-        int y = 22 + i * 20;
+      const char* labels[5] = { "Info", "Enable", "Disable", "Pairing", "Back" };
+      for (uint8_t i = 0; i < 5; i++) {
+        int y = 20 + i * 18;
         if (i == custom_menu_index) {
           display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
           display.setTextColor(SSD1306_BLACK);
@@ -146,18 +148,42 @@
         display.setCursor(2, y);
         display.print(i == custom_menu_index ? ">" : " ");
         display.print(labels[i]);
-        if ((i == 0 && bt_on) || (i == 1 && !bt_on)) {
+        if ((i == 1 && bt_on) || (i == 2 && !bt_on)) {
           display.setCursor(56, y);
           display.print("*");
         }
       }
 
+    } else if (custom_menu_page == MENU_PAGE_BT_INFO) {
+      custom_menu_draw_header("BT INFO");
+
+      const char* state_str = "OFF";
+      #if HAS_BLUETOOTH || HAS_BLE
+        if (bt_state == BT_STATE_CONNECTED)    state_str = "CONNECTED";
+        else if (bt_state == BT_STATE_PAIRING) state_str = "PAIRING";
+        else if (bt_state != BT_STATE_OFF)     state_str = "ON";
+      #endif
+
+      display.setCursor(2, 20);
+      display.print("State:");
+      display.setCursor(2, 30);
+      display.print(state_str);
+
+      display.setCursor(2, 48);
+      display.print("Name:");
+      display.setCursor(2, 58);
+      #if HAS_BLUETOOTH || HAS_BLE
+        display.print(bt_devname);
+      #else
+        display.print("-");
+      #endif
+
     } else if (custom_menu_page == MENU_PAGE_WIFI) {
       custom_menu_draw_header("WIFI");
 
-      const char* labels[4] = { "Off", "AP Mode", "STA Mode", "Back" };
-      for (uint8_t i = 0; i < 4; i++) {
-        int y = 22 + i * 20;
+      const char* labels[5] = { "Info", "Off", "AP Mode", "STA Mode", "Back" };
+      for (uint8_t i = 0; i < 5; i++) {
+        int y = 20 + i * 18;
         if (i == custom_menu_index) {
           display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
           display.setTextColor(SSD1306_BLACK);
@@ -168,15 +194,54 @@
         display.print(i == custom_menu_index ? ">" : " ");
         display.print(labels[i]);
         #if HAS_WIFI
-          bool active = (i == 0 && wifi_mode == WR_WIFI_OFF) ||
-                        (i == 1 && wifi_mode == WR_WIFI_AP)  ||
-                        (i == 2 && wifi_mode == WR_WIFI_STA);
+          bool active = (i == 1 && wifi_mode == WR_WIFI_OFF) ||
+                        (i == 2 && wifi_mode == WR_WIFI_AP)  ||
+                        (i == 3 && wifi_mode == WR_WIFI_STA);
           if (active) {
             display.setCursor(56, y);
             display.print("*");
           }
         #endif
       }
+
+    } else if (custom_menu_page == MENU_PAGE_WIFI_INFO) {
+      custom_menu_draw_header("WIFI INFO");
+
+      #if HAS_WIFI
+        const char* mode_str = "OFF";
+        if (wifi_mode == WR_WIFI_AP)       mode_str = "AP";
+        else if (wifi_mode == WR_WIFI_STA) mode_str = "STA";
+
+        display.setCursor(2, 18);
+        display.print("Mode: ");
+        display.print(mode_str);
+
+        display.setCursor(2, 32);
+        display.print("SSID:");
+        display.setCursor(2, 42);
+        if (wr_ssid[0] != 0x00) {
+          display.print(wr_ssid);
+        } else if (wifi_mode == WR_WIFI_AP) {
+          display.print(bt_devname);
+        } else {
+          display.print("-");
+        }
+
+        display.setCursor(2, 58);
+        display.print("IP:");
+        display.setCursor(2, 68);
+        if (wifi_mode != WR_WIFI_OFF && wifi_initialized) {
+          display.print(wr_device_ip.toString());
+        } else {
+          display.print("-");
+        }
+
+        display.setCursor(2, 86);
+        display.print("Port:7633");
+      #else
+        display.setCursor(2, 24);
+        display.print("No WiFi");
+      #endif
 
     } else if (custom_menu_page == MENU_PAGE_DISP) {
       custom_menu_draw_header("DISPLAY");
@@ -206,7 +271,11 @@
     display.setTextColor(SSD1306_WHITE);
     display.drawFastHLine(0, 112, 64, SSD1306_WHITE);
     display.setCursor(2, 117);
-    display.print("S:v  L:OK");
+    if (custom_menu_page == MENU_PAGE_BT_INFO || custom_menu_page == MENU_PAGE_WIFI_INFO) {
+      display.print("Any: Back");
+    } else {
+      display.print("S:v  L:OK");
+    }
 
     display.display();
   }
@@ -224,19 +293,21 @@
 
     } else if (custom_menu_page == MENU_PAGE_BT) {
       #if HAS_BLUETOOTH || HAS_BLE
-        if (custom_menu_index == 0) { // Enable
+        if (custom_menu_index == 0) { // Info
+          custom_menu_open_page(MENU_PAGE_BT_INFO);
+        } else if (custom_menu_index == 1) { // Enable
           if (bt_state == BT_STATE_OFF) {
             bt_start();
             bt_conf_save(true);
           }
           custom_menu_open_page(MENU_PAGE_MAIN);
-        } else if (custom_menu_index == 1) { // Disable
+        } else if (custom_menu_index == 2) { // Disable
           if (bt_state != BT_STATE_OFF && bt_state != BT_STATE_CONNECTED) {
             bt_stop();
             bt_conf_save(false);
           }
           custom_menu_open_page(MENU_PAGE_MAIN);
-        } else if (custom_menu_index == 2) { // Pairing
+        } else if (custom_menu_index == 3) { // Pairing
           custom_menu_close();
           if (bt_state != BT_STATE_CONNECTED) {
             if (bt_state == BT_STATE_OFF) {
@@ -253,11 +324,15 @@
       #endif
 
     } else if (custom_menu_page == MENU_PAGE_WIFI) {
+      if (custom_menu_index == 0) { // Info
+        custom_menu_open_page(MENU_PAGE_WIFI_INFO);
+        return;
+      }
       #if HAS_WIFI
-        if (custom_menu_index < 3) {
+        if (custom_menu_index >= 1 && custom_menu_index <= 3) {
           uint8_t next_mode = WR_WIFI_OFF;
-          if (custom_menu_index == 1)      next_mode = WR_WIFI_AP;
-          else if (custom_menu_index == 2) next_mode = WR_WIFI_STA;
+          if (custom_menu_index == 2)      next_mode = WR_WIFI_AP;
+          else if (custom_menu_index == 3) next_mode = WR_WIFI_STA;
           wr_conf_save(next_mode);
           wifi_mode = next_mode;
           wifi_remote_init();
@@ -287,6 +362,16 @@
     // Menu is currently open
     custom_menu_last_activity = millis();
     display_unblank(true);
+
+    // Any press exits an Info screen back to its submenu
+    if (custom_menu_page == MENU_PAGE_BT_INFO) {
+      custom_menu_open_page(MENU_PAGE_BT);
+      return true;
+    }
+    if (custom_menu_page == MENU_PAGE_WIFI_INFO) {
+      custom_menu_open_page(MENU_PAGE_WIFI);
+      return true;
+    }
 
     if (duration > 700 && duration <= 5000) {
       custom_menu_execute();
