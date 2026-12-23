@@ -11,10 +11,46 @@
 
   // Screens cycled by short press:
   // 0 = Standard RNode home screen
-  // 1 = NomadNet / Sideband feed (prepared for Sideband ext_fb / push)
+  // 1 = NomadNet / Sideband feed (updated via custom KISS command 0x5A)
   // 2 = Radio / LoRa details
   // 3 = System / Battery / Network
   uint8_t custom_screen = 0;
+
+  // NomadNet / Sideband feed state (received via KISS 0x5A: "unread|peers|sender|preview\n")
+  bool custom_feed_has_data = false;
+  char custom_feed_unread[8]   = "0";
+  char custom_feed_peers[8]    = "0";
+  char custom_feed_sender[16]  = "-";
+  char custom_feed_preview[48] = "";
+
+  void custom_feed_update(const uint8_t* data, size_t len) {
+    if (!data || len == 0) return;
+    char buf[96];
+    size_t n = len < sizeof(buf) - 1 ? len : sizeof(buf) - 1;
+    memcpy(buf, data, n);
+    buf[n] = '\0';
+
+    char* p1 = strchr(buf, '|');
+    if (!p1) return;
+    *p1++ = '\0';
+    char* p2 = strchr(p1, '|');
+    if (!p2) return;
+    *p2++ = '\0';
+    char* p3 = strchr(p2, '|');
+    if (!p3) return;
+    *p3++ = '\0';
+
+    strncpy(custom_feed_unread,  buf, sizeof(custom_feed_unread) - 1);
+    strncpy(custom_feed_peers,   p1,  sizeof(custom_feed_peers) - 1);
+    strncpy(custom_feed_sender,  p2,  sizeof(custom_feed_sender) - 1);
+    strncpy(custom_feed_preview, p3,  sizeof(custom_feed_preview) - 1);
+    custom_feed_unread[sizeof(custom_feed_unread) - 1]   = '\0';
+    custom_feed_peers[sizeof(custom_feed_peers) - 1]     = '\0';
+    custom_feed_sender[sizeof(custom_feed_sender) - 1]   = '\0';
+    custom_feed_preview[sizeof(custom_feed_preview) - 1] = '\0';
+    custom_feed_has_data = true;
+    last_disp_update = 0;
+  }
 
   enum CustomMenuPage : uint8_t {
     MENU_PAGE_MAIN      = 0,
@@ -108,19 +144,51 @@
     display.setTextColor(SSD1306_WHITE);
 
     if (custom_screen == 1) {
-      // Screen 2: NomadNet / Sideband Feed (reserved for Sideband push)
+      // Screen 2: NomadNet / Sideband Feed
       custom_menu_draw_header("NOMADNET");
-      display.setCursor(2, 24);
-      display.print("Sideband");
-      display.setCursor(2, 34);
-      display.print("Feed");
-      display.drawFastHLine(2, 48, 60, SSD1306_WHITE);
-      display.setCursor(2, 56);
-      display.print("Waiting");
-      display.setCursor(2, 66);
-      display.print("for app");
-      display.setCursor(2, 76);
-      display.print("data...");
+      if (!custom_feed_has_data) {
+        display.setCursor(2, 24);
+        display.print("Sideband");
+        display.setCursor(2, 34);
+        display.print("Feed");
+        display.drawFastHLine(2, 48, 60, SSD1306_WHITE);
+        display.setCursor(2, 56);
+        display.print("Waiting");
+        display.setCursor(2, 66);
+        display.print("for app");
+        display.setCursor(2, 76);
+        display.print("data...");
+      } else {
+        display.setCursor(2, 18);
+        display.print("Msg: ");
+        display.print(custom_feed_unread);
+
+        display.setCursor(2, 28);
+        display.print("Peers: ");
+        display.print(custom_feed_peers);
+
+        display.drawFastHLine(2, 40, 60, SSD1306_WHITE);
+
+        display.setCursor(2, 46);
+        display.print("From:");
+        display.setCursor(2, 56);
+        char s_line[11];
+        strncpy(s_line, custom_feed_sender, 10);
+        s_line[10] = '\0';
+        display.print(s_line);
+
+        // Print up to 3 wrapped lines (10 chars each) of message preview
+        size_t plen = strlen(custom_feed_preview);
+        for (uint8_t row = 0; row < 3; row++) {
+          size_t off = row * 10;
+          if (off >= plen) break;
+          char line[11];
+          strncpy(line, custom_feed_preview + off, 10);
+          line[10] = '\0';
+          display.setCursor(2, 72 + row * 11);
+          display.print(line);
+        }
+      }
       custom_screen_draw_footer(1);
 
     } else if (custom_screen == 2) {

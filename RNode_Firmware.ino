@@ -1078,6 +1078,25 @@ void serial_callback(uint8_t sbyte) {
         #endif
     } else if (command == CMD_FB_READ) {
       if (sbyte != 0x00) { kiss_indicate_fb(); }
+    #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
+    } else if (command == 0x5A) {
+      if (sbyte == FESC) {
+        ESCAPE = true;
+      } else {
+        if (ESCAPE) {
+          if (sbyte == TFEND) sbyte = FEND;
+          if (sbyte == TFESC) sbyte = FESC;
+          ESCAPE = false;
+        }
+        if (sbyte == '\n') {
+          extern void custom_feed_update(const uint8_t* data, size_t len);
+          custom_feed_update(cmdbuf, frame_len);
+          frame_len = 0;
+        } else if (frame_len < CMD_L) {
+          cmdbuf[frame_len++] = sbyte;
+        }
+      }
+    #endif
     } else if (command == CMD_DISP_READ) {
       if (sbyte != 0x00) { kiss_indicate_disp(); }
     } else if (command == CMD_DEV_HASH) {
