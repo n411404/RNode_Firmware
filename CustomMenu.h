@@ -1,4 +1,4 @@
-// CustomMenu.h — On-device OLED menu for Heltec LoRa32 V4 (Meshtastic-style)
+// CustomMenu.h — On-device OLED menu for Heltec LoRa32 V4 (Portrait 64x128)
 // Kept in a separate header so upstream RNode_Firmware updates rebase cleanly.
 
 #ifndef CUSTOM_MENU_H
@@ -11,12 +11,9 @@
 
   bool custom_menu_active = false;
   uint8_t custom_menu_index = 0;
-  uint8_t custom_menu_prev_rot = 3;
   unsigned long custom_menu_last_activity = 0;
 
   void custom_menu_open() {
-    custom_menu_prev_rot = display.getRotation();
-    display.setRotation(0); // Landscape (128x64) for full menu width
     custom_menu_active = true;
     custom_menu_index = 0;
     custom_menu_last_activity = millis();
@@ -25,7 +22,6 @@
 
   void custom_menu_close() {
     custom_menu_active = false;
-    display.setRotation(custom_menu_prev_rot);
     last_disp_update = 0;
   }
 
@@ -41,45 +37,60 @@
     display.setTextSize(1);
     display.setTextColor(SSD1306_WHITE);
 
-    // Header bar
-    display.fillRect(0, 0, 128, 11, SSD1306_WHITE);
+    // Header bar (Portrait: 64px wide x 128px tall)
+    display.fillRect(0, 0, 64, 14, SSD1306_WHITE);
     display.setTextColor(SSD1306_BLACK);
-    display.setCursor(4, 2);
-    display.print("RNODE MENU");
+    display.setCursor(20, 3);
+    display.print("MENU");
     display.setTextColor(SSD1306_WHITE);
 
-    const char* bt_str = "BT: OFF";
+    // Item 0: Display sleep timeout
+    char slp_str[12];
+    if (!display_blanking_enabled) {
+      snprintf(slp_str, sizeof(slp_str), "Slp:AUS");
+    } else {
+      uint32_t secs = display_blanking_timeout / 1000;
+      snprintf(slp_str, sizeof(slp_str), "Slp:%lus", (unsigned long)secs);
+    }
+
+    const char* bt_str = "BT:OFF";
     #if HAS_BLUETOOTH || HAS_BLE
-      if (bt_state == BT_STATE_CONNECTED) bt_str = "BT: CONN";
-      else if (bt_state != BT_STATE_OFF)  bt_str = "BT: ON";
+      if (bt_state == BT_STATE_CONNECTED) bt_str = "BT:CON";
+      else if (bt_state != BT_STATE_OFF)  bt_str = "BT:ON";
     #endif
 
-    const char* wifi_str = "WiFi: OFF";
+    const char* wifi_str = "WiFi:OFF";
     #if HAS_WIFI
-      if (wifi_mode == WR_WIFI_AP)       wifi_str = "WiFi: AP";
-      else if (wifi_mode == WR_WIFI_STA) wifi_str = "WiFi: STA";
+      if (wifi_mode == WR_WIFI_AP)       wifi_str = "WiFi:AP";
+      else if (wifi_mode == WR_WIFI_STA) wifi_str = "WiFi:STA";
     #endif
 
     const char* labels[CUSTOM_MENU_ITEMS] = {
-      "Deep Sleep",
+      slp_str,
       bt_str,
-      "BT Pairing",
+      "BT Pair",
       wifi_str,
-      "Exit Menu"
+      "Exit"
     };
 
     for (uint8_t i = 0; i < CUSTOM_MENU_ITEMS; i++) {
-      int y = 13 + i * 10;
+      int y = 20 + i * 18;
       if (i == custom_menu_index) {
-        display.fillRect(0, y - 1, 128, 10, SSD1306_WHITE);
+        display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
         display.setTextColor(SSD1306_BLACK);
       } else {
         display.setTextColor(SSD1306_WHITE);
       }
-      display.setCursor(4, y);
-      display.print(i == custom_menu_index ? "> " : "  ");
+      display.setCursor(2, y);
+      display.print(i == custom_menu_index ? ">" : " ");
       display.print(labels[i]);
     }
+
+    // Footer hint
+    display.setTextColor(SSD1306_WHITE);
+    display.drawFastHLine(0, 112, 64, SSD1306_WHITE);
+    display.setCursor(2, 117);
+    display.print("K:v  L:OK");
 
     display.display();
   }
@@ -87,11 +98,21 @@
   void custom_menu_execute() {
     custom_menu_last_activity = millis();
     switch (custom_menu_index) {
-      case 0: // Deep Sleep
-        custom_menu_close();
-        #if HAS_SLEEP
-          sleep_now();
-        #endif
+      case 0: // Cycle display sleep timeout: 10s -> 30s -> 60s -> 120s -> AUS (0) -> 10s
+        {
+          uint8_t next_secs = 10;
+          if (!display_blanking_enabled) {
+            next_secs = 10;
+          } else {
+            uint32_t cur = display_blanking_timeout / 1000;
+            if (cur < 30)       next_secs = 30;
+            else if (cur < 60)  next_secs = 60;
+            else if (cur < 120) next_secs = 120;
+            else                next_secs = 0; // AUS (nie automatisch abschalten)
+          }
+          db_conf_save(next_secs);
+          display_unblank(true);
+        }
         break;
 
       case 1: // Toggle Bluetooth
