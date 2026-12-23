@@ -1035,15 +1035,6 @@ bool epd_blanked = false;
 
 void update_display(bool blank = false) {
   display_updating = true;
-  #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
-    extern bool custom_menu_active;
-    extern void custom_menu_render();
-    if (custom_menu_active) {
-      custom_menu_render();
-      display_updating = false;
-      return;
-    }
-  #endif
   if (blank == true) {
     last_disp_update = millis()-disp_update_interval-1;
   } else {
@@ -1062,6 +1053,24 @@ void update_display(bool blank = false) {
       }
     }
   }
+
+  #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
+    extern bool custom_menu_active;
+    extern uint8_t custom_screen;
+    extern void custom_menu_render();
+    if (!blank && (custom_menu_active || custom_screen > 0)) {
+      if (display_contrast != display_intensity) {
+        display_contrast = display_intensity;
+        set_contrast(&display, display_contrast);
+      }
+      if (millis()-last_disp_update >= disp_update_interval) {
+        custom_menu_render();
+        last_disp_update = millis();
+      }
+      display_updating = false;
+      return;
+    }
+  #endif
 
   if (blank) {
     if (millis()-last_disp_update >= disp_update_interval) {

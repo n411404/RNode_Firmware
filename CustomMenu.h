@@ -1,4 +1,4 @@
-// CustomMenu.h — On-device OLED menu for Heltec LoRa32 V4 (Portrait 64x128)
+// CustomMenu.h — On-device OLED screens & menu for Heltec LoRa32 V4 (Portrait 64x128)
 // Kept in a separate header so upstream RNode_Firmware updates rebase cleanly.
 
 #ifndef CUSTOM_MENU_H
@@ -7,6 +7,14 @@
 #if MCU_VARIANT == MCU_ESP32 && HAS_DISPLAY
 
   #define CUSTOM_MENU_TIMEOUT_MS 15000
+  #define CUSTOM_SCREEN_COUNT    4
+
+  // Screens cycled by short press:
+  // 0 = Standard RNode home screen
+  // 1 = NomadNet / Sideband feed (prepared for Sideband ext_fb / push)
+  // 2 = Radio / LoRa details
+  // 3 = System / Battery / Network
+  uint8_t custom_screen = 0;
 
   enum CustomMenuPage : uint8_t {
     MENU_PAGE_MAIN      = 0,
@@ -39,6 +47,7 @@
     custom_menu_page = MENU_PAGE_MAIN;
     custom_menu_index = 0;
     custom_menu_last_activity = millis();
+    last_disp_update = 0;
     display_unblank(true);
   }
 
@@ -66,6 +75,7 @@
       }
     }
     custom_menu_last_activity = millis();
+    last_disp_update = 0;
   }
 
   void custom_menu_draw_header(const char* title) {
@@ -79,8 +89,158 @@
     display.setTextColor(SSD1306_WHITE);
   }
 
+  void custom_screen_draw_footer(uint8_t idx) {
+    display.setTextColor(SSD1306_WHITE);
+    display.drawFastHLine(0, 114, 64, SSD1306_WHITE);
+    for (uint8_t i = 0; i < CUSTOM_SCREEN_COUNT; i++) {
+      int cx = 14 + i * 12;
+      if (i == idx) {
+        display.fillCircle(cx, 121, 2, SSD1306_WHITE);
+      } else {
+        display.drawCircle(cx, 121, 2, SSD1306_WHITE);
+      }
+    }
+  }
+
+  void custom_screen_render() {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+
+    if (custom_screen == 1) {
+      // Screen 2: NomadNet / Sideband Feed (reserved for Sideband push)
+      custom_menu_draw_header("NOMADNET");
+      display.setCursor(2, 24);
+      display.print("Sideband");
+      display.setCursor(2, 34);
+      display.print("Feed");
+      display.drawFastHLine(2, 48, 60, SSD1306_WHITE);
+      display.setCursor(2, 56);
+      display.print("Waiting");
+      display.setCursor(2, 66);
+      display.print("for app");
+      display.setCursor(2, 76);
+      display.print("data...");
+      custom_screen_draw_footer(1);
+
+    } else if (custom_screen == 2) {
+      // Screen 3: Radio / LoRa Stats
+      custom_menu_draw_header("RADIO");
+
+      display.setCursor(2, 18);
+      if (lora_freq > 0) {
+        display.printf("%.2fMHz", lora_freq / 1000000.0f);
+      } else {
+        display.print("Freq: -");
+      }
+
+      display.setCursor(2, 30);
+      if (lora_bw > 0) {
+        display.printf("BW:%.0fk", lora_bw / 1000.0f);
+      } else {
+        display.print("BW: -");
+      }
+
+      display.setCursor(2, 42);
+      if (lora_sf > 0) {
+        display.printf("SF%d CR4/%d", lora_sf, lora_cr);
+      } else {
+        display.print("SF:- CR:-");
+      }
+
+      display.setCursor(2, 54);
+      if (lora_txp != 0xFF) {
+        display.printf("TX:%d dBm", lora_txp);
+      } else {
+        display.print("TX: -");
+      }
+
+      display.drawFastHLine(2, 66, 60, SSD1306_WHITE);
+
+      display.setCursor(2, 72);
+      if (last_rssi > -290) {
+        display.printf("RSSI:%d", last_rssi);
+      } else {
+        display.print("RSSI: -");
+      }
+
+      display.setCursor(2, 84);
+      if (last_rssi > -290) {
+        float snr = ((signed char)last_snr_raw) * 0.25f;
+        display.printf("SNR:%.1f", snr);
+      } else {
+        display.print("SNR: -");
+      }
+
+      display.setCursor(2, 96);
+      display.printf("Air:%.1f%%", airtime * 100.0f);
+
+      custom_screen_draw_footer(2);
+
+    } else if (custom_screen == 3) {
+      // Screen 4: System / Battery / Network
+      custom_menu_draw_header("SYSTEM");
+
+      display.setCursor(2, 18);
+      #if HAS_PMU || HAS_BATTERY
+        display.printf("Bat:%.0f%%", battery_percent);
+        display.setCursor(2, 28);
+        display.printf("    %.2fV", battery_voltage);
+      #else
+        display.print("Bat: USB");
+      #endif
+
+      display.setCursor(2, 42);
+      #if HAS_BLUETOOTH || HAS_BLE
+        if (bt_state == BT_STATE_CONNECTED) display.print("BT: CONN");
+        else if (bt_state != BT_STATE_OFF)  display.print("BT: ON");
+        else                                display.print("BT: OFF");
+      #else
+        display.print("BT: N/A");
+      #endif
+
+      display.setCursor(2, 54);
+      #if HAS_WIFI
+        if (wifi_mode == WR_WIFI_AP)       display.print("WiFi: AP");
+        else if (wifi_mode == WR_WIFI_STA) display.print("WiFi: STA");
+        else                               display.print("WiFi: OFF");
+      #else
+        display.print("WiFi: N/A");
+      #endif
+
+      display.setCursor(2, 66);
+      #if HAS_WIFI
+        if (wifi_mode != WR_WIFI_OFF && wifi_initialized) {
+          display.print(wr_device_ip.toString());
+        } else {
+          display.print("IP: -");
+        }
+      #endif
+
+      display.drawFastHLine(2, 80, 60, SSD1306_WHITE);
+
+      unsigned long up_min = millis() / 60000UL;
+      unsigned long up_hr  = up_min / 60UL;
+      up_min %= 60UL;
+      display.setCursor(2, 88);
+      display.printf("Up:%luh%02lum", up_hr, up_min);
+
+      display.setCursor(2, 100);
+      display.printf("FW:%d.%02d", MAJ_VERS, MIN_VERS);
+
+      custom_screen_draw_footer(3);
+    }
+
+    display.display();
+  }
+
   void custom_menu_render() {
-    if (!custom_menu_active) return;
+    if (!custom_menu_active) {
+      if (custom_screen > 0) {
+        custom_screen_render();
+      }
+      return;
+    }
 
     if (millis() - custom_menu_last_activity >= CUSTOM_MENU_TIMEOUT_MS) {
       custom_menu_close();
@@ -349,9 +509,15 @@
     }
   }
 
-  // Returns true if the button event was handled by the custom menu
+  // Returns true if the button event was handled by the custom menu / screens
   bool custom_menu_handle_button(unsigned long duration) {
     if (!custom_menu_active) {
+      if (duration <= 700) {
+        // Short press: cycle status screens (Home -> NomadNet -> Radio -> System)
+        custom_screen = (custom_screen + 1) % CUSTOM_SCREEN_COUNT;
+        last_disp_update = 0;
+        return true;
+      }
       if (duration > 700 && duration <= 5000) {
         custom_menu_open();
         return true;
@@ -377,6 +543,7 @@
       custom_menu_execute();
     } else if (duration <= 700) {
       custom_menu_index = (custom_menu_index + 1) % custom_menu_item_count();
+      last_disp_update = 0;
     } else {
       custom_menu_close();
     }
