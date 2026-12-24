@@ -70,7 +70,7 @@
 
   uint8_t custom_menu_item_count() {
     switch (custom_menu_page) {
-      case MENU_PAGE_MAIN: return 4;
+      case MENU_PAGE_MAIN: return 5;
       case MENU_PAGE_BT:   return 5;
       case MENU_PAGE_WIFI: return 5;
       case MENU_PAGE_DISP: return 6;
@@ -342,9 +342,9 @@
         snprintf(disp_str, sizeof(disp_str), "Disp:%lus", (unsigned long)secs);
       }
 
-      const char* labels[4] = { bt_str, wifi_str, disp_str, "Exit" };
-      for (uint8_t i = 0; i < 4; i++) {
-        int y = 22 + i * 20;
+      const char* labels[5] = { bt_str, wifi_str, disp_str, "Power Off", "Exit" };
+      for (uint8_t i = 0; i < 5; i++) {
+        int y = 20 + i * 18;
         if (i == custom_menu_index) {
           display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
           display.setTextColor(SSD1306_BLACK);
@@ -516,6 +516,12 @@
         case 0: custom_menu_open_page(MENU_PAGE_BT);   break;
         case 1: custom_menu_open_page(MENU_PAGE_WIFI); break;
         case 2: custom_menu_open_page(MENU_PAGE_DISP); break;
+        case 3:
+          custom_menu_close();
+          #if HAS_SLEEP
+            sleep_now();
+          #endif
+          break;
         default: custom_menu_close(); break;
       }
 
