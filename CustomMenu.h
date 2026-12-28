@@ -342,7 +342,7 @@
         snprintf(disp_str, sizeof(disp_str), "Disp:%lus", (unsigned long)secs);
       }
 
-      const char* labels[6] = { bt_str, wifi_str, disp_str, "Meshtastic", "Power Off", "Exit" };
+      const char* labels[6] = { bt_str, wifi_str, disp_str, "Mesh Mode", "Power Off", "Exit" };
       for (uint8_t i = 0; i < 6; i++) {
         int y = 18 + i * 15;
         if (i == custom_menu_index) {
