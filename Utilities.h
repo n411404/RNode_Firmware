@@ -16,7 +16,11 @@
 #include "Config.h"
 
 #if HAS_EEPROM
-    #include <EEPROM.h>
+    #if MCU_VARIANT == MCU_ESP32
+        #include "RNodeNVS.h"
+    #else
+        #include <EEPROM.h>
+    #endif
 #elif PLATFORM == PLATFORM_NRF52
 		#include <hal/nrf_rng.h>
     #include <Adafruit_LittleFS.h>

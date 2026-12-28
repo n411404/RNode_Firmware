@@ -157,7 +157,7 @@ void console_start() {
   IPAddress nm(255, 255, 255, 0);
   WiFi.softAPConfig(ip, ip, nm);
 
-  if(!SPIFFS.begin(true)){
+  if(!SPIFFS.begin(true, "/spiffs", 10, "rnode_fs")){
     console_dbg("Error: Could not mount SPIFFS");
     return;
   } else {

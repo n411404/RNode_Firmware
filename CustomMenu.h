@@ -70,7 +70,7 @@
 
   uint8_t custom_menu_item_count() {
     switch (custom_menu_page) {
-      case MENU_PAGE_MAIN: return 5;
+      case MENU_PAGE_MAIN: return 6;
       case MENU_PAGE_BT:   return 5;
       case MENU_PAGE_WIFI: return 5;
       case MENU_PAGE_DISP: return 6;
@@ -342,11 +342,11 @@
         snprintf(disp_str, sizeof(disp_str), "Disp:%lus", (unsigned long)secs);
       }
 
-      const char* labels[5] = { bt_str, wifi_str, disp_str, "Power Off", "Exit" };
-      for (uint8_t i = 0; i < 5; i++) {
-        int y = 20 + i * 18;
+      const char* labels[6] = { bt_str, wifi_str, disp_str, "Meshtastic", "Power Off", "Exit" };
+      for (uint8_t i = 0; i < 6; i++) {
+        int y = 18 + i * 15;
         if (i == custom_menu_index) {
-          display.fillRect(0, y - 3, 64, 14, SSD1306_WHITE);
+          display.fillRect(0, y - 2, 64, 12, SSD1306_WHITE);
           display.setTextColor(SSD1306_BLACK);
         } else {
           display.setTextColor(SSD1306_WHITE);
@@ -516,7 +516,27 @@
         case 0: custom_menu_open_page(MENU_PAGE_BT);   break;
         case 1: custom_menu_open_page(MENU_PAGE_WIFI); break;
         case 2: custom_menu_open_page(MENU_PAGE_DISP); break;
-        case 3:
+        case 3: {
+          custom_menu_close();
+          const esp_partition_t* mesh_part = esp_partition_find_first(
+            ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, NULL
+          );
+          if (mesh_part != NULL && esp_ota_set_boot_partition(mesh_part) == ESP_OK) {
+            display.clearDisplay();
+            display.setTextSize(1);
+            display.setTextColor(SSD1306_WHITE);
+            custom_menu_draw_header("BOOTING");
+            display.setCursor(2, 46);
+            display.print("Meshtastic");
+            display.setCursor(2, 60);
+            display.print("Reboot...");
+            display.display();
+            delay(400);
+            ESP.restart();
+          }
+          break;
+        }
+        case 4:
           custom_menu_close();
           #if HAS_SLEEP
             sleep_now();

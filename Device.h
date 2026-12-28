@@ -195,6 +195,44 @@ void device_validate_partitions() {
   partition.type      = ESP_PARTITION_TYPE_APP;
   esp_partition_get_sha256(&partition, dev_bootloader_hash);
   esp_partition_get_sha256(esp_ota_get_running_partition(), dev_firmware_hash);
+  // Fallback via esp_partition_mmap if SPI1 direct read in esp_partition_get_sha256 fails
+  {
+    bool all_zero = true;
+    for (uint8_t i = 0; i < DEV_HASH_LEN; i++) {
+      if (dev_firmware_hash[i] != 0) { all_zero = false; break; }
+    }
+    if (all_zero) {
+      const esp_partition_t* run_part = esp_ota_get_running_partition();
+      if (run_part) {
+        const void* mapped = nullptr;
+        spi_flash_mmap_handle_t mh;
+        if (esp_partition_mmap(run_part, 0, run_part->size, SPI_FLASH_MMAP_DATA, &mapped, &mh) == ESP_OK) {
+          const uint8_t* img = (const uint8_t*)mapped;
+          if (img[0] == 0xE9) {
+            uint8_t seg_cnt = img[1];
+            uint32_t off = 24; // sizeof(esp_image_header_t)
+            for (uint8_t s = 0; s < seg_cnt && off + 8 < run_part->size; s++) {
+              uint32_t slen = (uint32_t)img[off+4] | ((uint32_t)img[off+5]<<8) |
+                              ((uint32_t)img[off+6]<<16) | ((uint32_t)img[off+7]<<24);
+              off += 8 + slen;
+            }
+            // Align to 16 bytes including 1-byte XOR checksum
+            off = (off + 16) & ~15U;
+            if (off + DEV_HASH_LEN <= run_part->size) {
+              mbedtls_md_context_t ctx;
+              mbedtls_md_init(&ctx);
+              mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0);
+              mbedtls_md_starts(&ctx);
+              mbedtls_md_update(&ctx, img, off);
+              mbedtls_md_finish(&ctx, dev_firmware_hash);
+              mbedtls_md_free(&ctx);
+            }
+          }
+          spi_flash_munmap(mh);
+        }
+      }
+    }
+  }
   #elif MCU_VARIANT == MCU_NRF52
   // todo, add bootloader, partition table, or softdevice?
   calculate_region_hash(APPLICATION_START, APPLICATION_START+retrieve_application_size(), dev_firmware_hash);
