@@ -133,6 +133,8 @@ char bt_devname[11];
               for (int i = 0; i < BT_DEV_ADDR_LEN; i++) {
                   data[i] = bda_ptr[i];
               }
+              // Keep original hardware MAC for RNode XXXX display name while BLE uses locally-administered MAC
+              data[0] &= ~0x02;
               data[BT_DEV_ADDR_LEN] = EEPROM.read(eeprom_addr(ADDR_SIGNATURE));
               unsigned char *hash = MD5::make_hash(data, BT_DEV_ADDR_LEN);
               memcpy(bt_dh, hash, BT_DEV_HASH_LEN);
@@ -333,6 +335,8 @@ char bt_devname[11];
               for (int i = 0; i < BT_DEV_ADDR_LEN; i++) {
                   data[i] = bda_ptr[i];
               }
+              // Keep original hardware MAC for RNode XXXX display name while BLE uses locally-administered MAC
+              data[0] &= ~0x02;
               data[BT_DEV_ADDR_LEN] = EEPROM.read(eeprom_addr(ADDR_SIGNATURE));
               unsigned char *hash = MD5::make_hash(data, BT_DEV_ADDR_LEN);
               memcpy(bt_dh, hash, BT_DEV_HASH_LEN);
