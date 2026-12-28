@@ -60,6 +60,14 @@ char sbuf[128];
 
 void setup() {
   #if MCU_VARIANT == MCU_ESP32
+    {
+      // Use a distinct locally-administered MAC so RNode BLE bonds never collide with Meshtastic on Dual-Boot
+      uint8_t base_mac[6];
+      if (esp_efuse_mac_get_default(base_mac) == ESP_OK) {
+        base_mac[0] |= 0x02;
+        esp_base_mac_addr_set(base_mac);
+      }
+    }
     boot_seq();
     EEPROM.begin(EEPROM_SIZE);
     Serial.setRxBufferSize(CONFIG_UART_BUFFER_SIZE);
